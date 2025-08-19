@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 0af8ce7f0f0acf4408922e1c9fe6d764
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - boardCardPrefab: {fileID: 105093220294494356, guid: 8f53edad154c4b4438bb6bb17f0ab033,
+      type: 3}
+  - equipSlotPrefab: {fileID: 706057081322156959, guid: fb211bb498e5e944faf5cf4b894f26ea,
+      type: 3}
+  - equipSlotContainerPrefab: {instanceID: 0}
+  - card_prefab: {fileID: 3868195550748869334, guid: 90f1aa482afcc9c4f87470c4d4557bc4,
+      type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

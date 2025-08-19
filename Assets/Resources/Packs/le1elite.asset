@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 137187ae111118548b8cdc17eed44c86, type: 3}
+  m_Name: le1elite
+  m_EditorClassIdentifier: 
+  id: le1elite
+  type: 0
+  cards: 7
+  rarities_1st: []
+  rarities: []
+  variants: []
+  set: {fileID: 11400000, guid: 249ddb50fde499245a1d3ef375f196d7, type: 2}
+  title: LE1 Elite Pack
+  pack_img: {fileID: 21300000, guid: 91640838eea4ca441a57b92ce24e61bd, type: 3}
+  cardback_img: {fileID: 21300000, guid: e37863af94ad29a4b8f602957baf84a7, type: 3}
+  age_img: {fileID: 21300000, guid: 215839c42bbbaae4e952e38cdfb55da0, type: 3}
+  desc: 
+  sort_order: 0
+  available: 1
+  cost: 500

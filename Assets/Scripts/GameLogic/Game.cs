@@ -1,0 +1,832 @@
+﻿using System.Collections;
+using System.Collections.Generic;
+using Unity.VisualScripting;
+using UnityEngine;
+
+namespace TcgEngine
+{
+    //Contains all gameplay state data that is sync across network
+
+    [System.Serializable]
+    public class Game
+    {
+        public string game_uid;
+        public GameSettings settings;
+
+        //Game state
+        public int first_player = 0;
+        public int current_player = 0;
+        public int turn_count = 0;
+        public float turn_timer = 0f;
+
+        public GameState state = GameState.Connecting;
+        public GamePhase phase = GamePhase.None;
+
+        //Players
+        public Player[] players;
+
+        //Selector
+        public SelectorType selector = SelectorType.None;
+        public int selector_player_id = 0;
+        public string selector_ability_id;
+        public string selector_caster_uid;
+
+        //Other reference values
+        public string last_played;
+        public string last_target;
+        public string last_destroyed;
+        public string last_summoned;
+        public string ability_triggerer;
+        public int rolled_value;
+        public int selected_value;
+
+		public string last_attacked;
+		public string last_attacker;
+
+		//Other reference arrays 
+		public HashSet<string> ability_played = new HashSet<string>();
+        public HashSet<string> cards_attacked = new HashSet<string>();
+
+		private static Game _instance; // Static instance for the singleton
+
+		public static Game Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    _instance = new Game(); // Lazy initialization
+                }
+                return _instance;
+            }
+        }
+
+		public Game() { }
+        
+        public Game(string uid, int nb_players)
+        {
+            this.game_uid = uid;
+            players = new Player[nb_players];
+            for (int i = 0; i < nb_players; i++)
+                players[i] = new Player(i);
+            settings = GameSettings.Default;
+        }
+
+        public virtual bool AreAllPlayersReady()
+        {
+            int ready = 0;
+            foreach (Player player in players)
+            {
+                if (player.IsReady())
+                    ready++;
+            }
+            return ready >= settings.nb_players;
+        }
+
+        public virtual bool AreAllPlayersConnected()
+        {
+            int ready = 0;
+            foreach (Player player in players)
+            {
+                if (player.IsConnected())
+                    ready++;
+            }
+            return ready >= settings.nb_players;
+        }
+
+        //Check if its player's turn
+        public virtual bool IsPlayerTurn(Player player)
+        {
+            return IsPlayerActionTurn(player) || IsPlayerSelectorTurn(player);
+        }
+
+        public virtual bool IsPlayerActionTurn(Player player)
+        {
+            return player != null && current_player == player.player_id 
+                && state == GameState.Play && selector == SelectorType.None;
+        }
+
+        public virtual bool IsPlayerSelectorTurn(Player player)
+        {
+            return player != null && selector_player_id == player.player_id 
+                && state == GameState.Play && selector != SelectorType.None;
+        }
+		public virtual bool IsPlayerMulliganTurn(Player player)
+		{
+			return phase == GamePhase.Mulligan && !player.ready;
+		}
+		public List<Slot> GetAvailableSlots(Player player)
+		{
+			List<Slot> availableSlots = new List<Slot>();
+
+			// Assuming your board is defined with dimensions and ownership
+			foreach (Slot slot in Slot.GetAll())
+			{
+				// Check if the slot is empty and belongs to the current player
+				if (!IsCardOnSlot(slot) && Slot.GetP(player.player_id) == slot.p)
+				{
+					availableSlots.Add(slot);
+				}
+			}
+
+			return availableSlots;
+		}
+
+		//Check if a card is allowed to be played on slot
+		public virtual bool CanPlayCard(Card card, Slot slot, bool skip_cost = false)
+        {
+
+			if (card == null)
+                return false;
+
+            Player player = GetPlayer(card.player_id);
+
+            if (!skip_cost && !player.CanPayMana(card))
+                return false; //Cant pay mana
+            if (!player.HasCard(player.cards_hand, card))
+                return false; // Card not in hand
+            if (player.is_ai && card.CardData.IsDynamicManaCost() && player.mana == 0)
+                return false; // AI cant play X-cost card at 0 cost
+			if (card.CardData.IsBoardCard())
+            {
+                if (!slot.IsValid())
+                    return false;   //Slot already occupied
+                if (Slot.GetP(card.player_id) != slot.p)
+                    return false; //Cant play on opponent side
+                if (!card.CardData.IsSpecialBoardCard() && IsCardOnSlot(slot))
+                    return false;
+                if (card.CardData.type == CardType.Item && slot.y != 2) 
+                    return false;
+                if (card.CardData.IsCharacter() && slot.y > 2)
+					return false; //Cant play on hero slot
+                if (!card.CardData.IsLocation() && slot.y == 3)
+                    return false;
+                if (!card.CardData.IsStoryCard() && slot.y == 4)
+                    return false;
+                if (!card.CardData.IsSpecialCard() && slot.y == 5)
+                    return false;
+				if (card.CardData.IsLocation() && slot.y != 3)
+                    return false;
+                if (card.CardData.IsStoryCard() && slot.y != 4)
+                    return false;
+                if (card.CardData.IsSpecialCard() && slot.y != 5)
+                {
+
+                    return false;
+                }
+				//	return false; //Cant play on hero slot
+            }
+            /*
+            if (card.CardData.IsSpecialCard())
+            {
+                if (!slot.IsValid() || IsCardOnSlot(slot))
+                    return false;
+				if (Slot.GetP(card.player_id) != slot.p)
+					return false;
+				//if (slot.x != 3 && slot.y != 3)
+                //    return false;
+            }
+            if (card.CardData.IsLocation())
+            {
+                if (!slot.IsValid()) 
+                    return false;
+                if (Slot.GetP(card.player_id) != slot.p)
+                    return false;
+    		//	if (slot.x != 1 && slot.y != 3)
+            //      return false;
+            }
+            if (card.CardData.IsStoryCard())
+            {
+                if (!slot.IsValid())
+                    return false;
+            //    if (slot.x != 2 && slot.y != 3)
+            //      return false;
+            }
+            */
+            if (card.CardData.IsEquipment())
+            {
+                if (!slot.IsValid())
+                    return false;
+
+                Card target = GetSlotCard(slot);
+                if (target == null || !target.CardData.IsCharacter() || target.player_id != card.player_id)
+                    return false; //Target must be an allied character
+
+                return true;
+            }
+
+			if (card.CardData.IsOverhaul())
+			{
+				if (!slot.IsValid())
+					return false;
+
+				Card target = GetSlotCard(slot);
+				if (target == null || target.CardData.type != CardType.Vehicle || target.player_id != card.player_id)
+					return false; //Target must be an allied character
+
+				return true;
+			}
+
+
+			if (card.CardData.IsModification())
+			{
+				if (!slot.IsValid())
+					return false;
+
+				Card target = GetSlotCard(slot);
+				if (target == null || target.CardData.type != CardType.Item || target.player_id != card.player_id)
+					return false; //Target must be an allied character
+
+				return true;
+			}
+
+			if (card.CardData.IsRequireTargetSpell())
+            {
+                return IsPlayTargetValid(card, slot); //Check play target on slot
+            }
+            if (card.CardData.type == CardType.Action)
+            {
+                return CanAnyPlayAbilityTrigger(card); //Check if spell will have abilities
+            }
+            return true;
+        }
+
+        //Check if a card is allowed to move to slot
+        public virtual bool CanMoveCard(Card card, Slot slot, bool skip_cost = false)
+        {
+            if (card == null || !slot.IsValid())
+                return false;
+			int card_x = card.slot.x;
+			int card_y = card.slot.y;
+			int slot_x = slot.x;
+			int slot_y = slot.y;
+			if (Mathf.Abs(Mathf.Abs(card_x - slot_x) + Mathf.Abs(card_y - slot_y) - 1) > card.move)
+				return false; //Not adjacent
+            if (slot_y > 2)
+                return false;
+			if (!IsOnBoard(card))
+                return false; //Only cards in play can move
+            if (card.CardData.IsLocation())
+				return false;
+            if (card.CardData.IsTitan())
+				return false; //Titan cant move
+            if (card.CardData.IsStoryCard())
+				return false; //Special card cant move
+			if (!card.CanMove(skip_cost))
+                return false; //Card cant move
+
+            if (Slot.GetP(card.player_id) != slot.p)
+                return false; //Card played wrong side
+
+            if (card.slot == slot)
+                return false; //Cant move to same slot
+            if (card.CardData.IsItem())
+				return false; //Cant move to hero slot
+            if (card.exhausted)
+				return false; //Card is exhausted
+			Card slot_card = GetSlotCard(slot);
+            if (slot_card != null)
+                return false; //Already a card there
+
+            return true;
+        }
+
+        //Check if a card is allowed to attack a player
+        public virtual bool CanAttackTarget(Card attacker, Player target, bool skip_cost = false)
+        {
+            int attacker_y = attacker.slot.y;
+			if (attacker == null || target == null)
+                return false;
+
+            if (!attacker.CanAttack(skip_cost))
+                return false; //Card cant attack
+
+            if (attacker.player_id == target.player_id)
+                return false; //Cant attack same player
+            if (attacker_y != 1)
+				return false; //Cant attack hero slot
+			if (!IsOnBoard(attacker) || !attacker.CardData.IsCharacter())
+                return false; //Cards not on board
+            //if (!attacker.CardData.IsCharacter())
+			//	return false; //Only character can attack
+			if (target.HasStatus(StatusType.Protected) && !attacker.HasStatus(StatusType.Flying) && attacker.CardData.type != CardType.Hero)
+                return false; //Protected by taunt
+            if (target.HasStatus(StatusType.ProtectionUnit) && attacker.CardData.type == CardType.Unit)
+				return false; //Protected by taunt
+            if (target.HasStatus(StatusType.ProtectionEntity) && attacker.CardData.IsEntityCard())
+				return false; //Protected by taunt
+			return true;
+        }
+
+        //Check if a card is allowed to attack another one
+        public virtual bool CanAttackTarget(Card attacker, Card target, bool skip_cost = false)
+        {
+            if (attacker == null || target == null)
+                return false;
+			int attacker_x = attacker.slot.x;
+			int attacker_y = attacker.slot.y;
+			int target_x = target.slot.x;
+			int target_y = target.slot.y;
+			if (!attacker.CanAttack(skip_cost))
+                return false; //Card cant attack
+
+            if (attacker.player_id == target.player_id)
+                return false; //Cant attack same player
+
+            if (!IsOnBoard(attacker) || !IsOnBoard(target))
+                return false; //Cards not on board
+
+            if (!attacker.CardData.IsCharacter() || !target.CardData.IsBoardCard())
+                return false; //Only character can attack
+            if (target.CardData.IsSpecialCard())
+				return false; //Special card cant be attacked
+			if (target.CardData.IsLocation())
+				return false; //Location cant be attacked
+			if (target.CardData.IsStoryCard())
+				if (target.HasStatus(StatusType.Stealth) && attacker_y > 1)
+                return false; //Stealth cant be attacked
+            if (target.HasStatus(StatusType.Flying) && !attacker.HasStatus(StatusType.Flying) || target.HasStatus(StatusType.Flying) && attacker.CardData.range < 2)
+				return false; //Flying cant be attacked by non-flying
+			if (target.HasStatus(StatusType.Protected) && !attacker.HasStatus(StatusType.Flying))
+                return false; //Protected by adjacent card
+			if (target.HasStatus(StatusType.ProtectionUnit) && attacker.CardData.type == CardType.Unit)
+				return false; //Protected by taunt
+			if (target.HasStatus(StatusType.ProtectionEntity) && attacker.CardData.IsEntityCard())
+				return false; //Protected by taunt
+
+
+			int dist_x = Mathf.Abs(attacker_x - target_x);
+			int dist_y = Mathf.Abs(attacker_y + target_y - 1);
+			if (Mathf.Abs(dist_x - dist_y)  > attacker.CardData.range)
+				return false; //Not in range
+			return true;
+        }
+
+        public virtual bool CanCastAbility(Card card, AbilityData ability)
+        {
+            if (ability == null || card == null || !card.CanDoActivatedAbilities())
+                return false; //This card cant cast
+
+            if (ability.trigger != AbilityTrigger.Activate)
+                return false; //Not an activated ability
+
+            Player player = GetPlayer(card.player_id);
+            if (!player.CanPayAbility(card, ability))
+                return false; //Cant pay for ability
+
+            if (!ability.AreTriggerConditionsMet(this, card))
+                return false; //Conditions not met
+            if (card.HasStatus(StatusType.ProtectionAction) && card.CardData.IsAction())
+				return false; //Action card cant cast ability
+
+			return true;
+        }
+
+
+		public Card GetBearerCard(Card equipmentCard)
+		{
+			if (equipmentCard == null || !equipmentCard.CardData.IsEquipment())
+				return null;
+
+			// Iterate over all players in the game
+			foreach (Player player in players)
+			{
+				// Iterate over all cards on each player's board
+				foreach (Card card in player.cards_board)
+				{
+					// Check if the card has the equipment UID in its equipped_uids dictionary
+					if (card.equipped_uids.ContainsValue(equipmentCard.uid))
+					{
+						return card; // Return the card that is bearing the equipment
+					}
+				}
+			}
+
+			return null; // No bearer found
+		}
+		//For choice selector
+		public virtual bool CanSelectAbility(Card card, AbilityData ability)
+        {
+            if (ability == null || card == null || !card.CanDoAbilities())
+                return false; //This card cant cast
+
+            Player player = GetPlayer(card.player_id);
+            if (!player.CanPayAbility(card, ability))
+                return false; //Cant pay for ability
+
+            if (!ability.AreTriggerConditionsMet(this, card))
+                return false; //Conditions not met
+
+            return true;
+        }
+
+        public virtual bool CanAnyPlayAbilityTrigger(Card card)
+        {
+            if (card == null)
+                return false;
+
+            foreach (AbilityData ability in card.GetAbilities())
+            {
+                if (ability.trigger == AbilityTrigger.OnPlay && ability.AreTriggerConditionsMet(this, card))
+                    return true;
+            }
+            return false;
+        }
+
+        //Check if Player play target is valid, play target is the target when a spell requires to drag directly onto another card
+        public virtual bool IsPlayTargetValid(Card caster, Player target)
+        {
+            if (caster == null || target == null)
+                return false;
+
+            foreach (AbilityData ability in caster.GetAbilities())
+            {
+                if (ability && ability.trigger == AbilityTrigger.OnPlay && ability.target == AbilityTarget.PlayTarget)
+                {
+                    if (!ability.CanTarget(this, caster, target))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        //Check if Card play target is valid, play target is the target when a spell requires to drag directly onto another card
+        public virtual bool IsPlayTargetValid(Card caster, Card target)
+        {
+            if (caster == null || target == null)
+                return false;
+
+            foreach (AbilityData ability in caster.GetAbilities())
+            {
+                if (ability && ability.trigger == AbilityTrigger.OnPlay && ability.target == AbilityTarget.PlayTarget)
+                {
+                    if (!ability.CanTarget(this, caster, target))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        //Check if Slot play target is valid, play target is the target when a spell requires to drag directly onto another card
+        public virtual bool IsPlayTargetValid(Card caster, Slot target)
+        {
+            if (caster == null)
+                return false;
+
+            if (target.IsPlayerSlot())
+                return IsPlayTargetValid(caster, GetPlayer(target.p)); //Slot 0,0, means we are targeting a player
+
+            Card slot_card = GetSlotCard(target);
+            if (slot_card != null)
+                return IsPlayTargetValid(caster, slot_card); //Slot has card, check play target on that card
+
+            foreach (AbilityData ability in caster.GetAbilities())
+            {
+                if (ability && ability.trigger == AbilityTrigger.OnPlay && ability.target == AbilityTarget.PlayTarget)
+                {
+                    if (!ability.CanTarget(this, caster, target))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        public Player GetPlayer(int id)
+        {
+            if (id >= 0 && id < players.Length)
+                return players[id];
+            return null;
+        }
+
+        public Player GetActivePlayer()
+        {
+            return GetPlayer(current_player);
+        }
+
+        public Player GetOpponentPlayer(int id)
+        {
+            int oid = id == 0 ? 1 : 0;
+            return GetPlayer(oid);
+        }
+
+        public Card GetCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                Card acard = player.GetCard(card_uid);
+                if (acard != null)
+                    return acard;
+            }
+            return null;
+        }
+
+        public Card GetBoardCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_board)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+
+		public Card GetEquipCard(string card_uid)
+		{
+			if (string.IsNullOrEmpty(card_uid))
+				return null;
+
+			foreach (Player player in players)
+			{
+				if (player == null || player.cards_equipment == null)
+					continue;
+
+				// Search for the card in the player's equipment collection
+				foreach (Card card in player.cards_equipment.Values)
+				{
+					if (card != null && card.uid == card_uid)
+						return card;
+				}
+			}
+			return null; // Return null if the card is not found
+		}
+
+
+		public Card GetHandCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_hand)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+
+        public Card GetDeckCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_deck)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+
+        public Card GetDiscardCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_discard)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+        public Card GetBanishedCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_banish)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+		public Card GetLimboCard(string card_uid)
+		{
+			if (string.IsNullOrEmpty(card_uid))
+				return null;
+
+			foreach (Player player in players)
+			{
+				if (player == null || player.cards_limbo == null)
+					continue;
+
+				// Search for the card in the player's limbo dictionary
+				foreach (var entry in player.cards_limbo)
+				{
+					Card card = entry.Key;
+					if (card != null && card.uid == card_uid)
+						return card;
+				}
+			}
+			return null; // Return null if the card is not found
+		}
+
+
+		public Card GetSecretCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_secret)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+
+        public Card GetTempCard(string card_uid)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_temp)
+                {
+                    if (card != null && card.uid == card_uid)
+                        return card;
+                }
+            }
+            return null;
+        }
+
+        public Card GetSlotCard(Slot slot)
+        {
+            foreach (Player player in players)
+            {
+                foreach (Card card in player.cards_board)
+                {
+                    if (card != null && card.slot == slot)
+                        return card;
+                }
+            }
+            return null;
+        }
+        
+        public virtual Player GetRandomPlayer(System.Random rand)
+        {
+            Player player = GetPlayer(rand.NextDouble() < 0.5 ? 1 : 0);
+            return player;
+        }
+
+        public virtual Card GetRandomBoardCard(System.Random rand)
+        {
+            Player player = GetRandomPlayer(rand);
+            return player.GetRandomCard(player.cards_board, rand);
+        }
+
+        public virtual Slot GetRandomSlot(System.Random rand)
+        {
+            Player player = GetRandomPlayer(rand);
+            return player.GetRandomSlot(rand);
+        }
+
+        public bool IsInHand(Card card)
+        {
+            return card != null && GetHandCard(card.uid) != null;
+        }
+
+        public bool IsOnBoard(Card card)
+        {
+            return card != null && GetBoardCard(card.uid) != null;
+        }
+
+        public bool IsEquipped(Card card)
+        {
+            return card != null && GetEquipCard(card.uid) != null;
+        }
+
+        public bool IsInDeck(Card card)
+        {
+            return card != null && GetDeckCard(card.uid) != null;
+        }
+
+        public bool IsInDiscard(Card card)
+        {
+            return card != null && GetDiscardCard(card.uid) != null;
+        }
+        public bool IsInBanished(Card card)
+        {
+            return card != null && GetBanishedCard(card.uid) != null;
+        }
+        public bool IsInLimbo(Card card)
+        {
+            return card != null && GetLimboCard(card.uid) != null;
+        }
+
+        public bool IsInSecret(Card card)
+        {
+            return card != null && GetSecretCard(card.uid) != null;
+        }
+
+        public bool IsInTemp(Card card)
+        {
+            return card != null && GetTempCard(card.uid) != null;
+        }
+
+        public bool IsCardOnSlot(Slot slot)
+        {
+            return GetSlotCard(slot) != null;
+        }
+
+        public bool HasStarted()
+        {
+            return state != GameState.Connecting;
+        }
+
+        public bool HasEnded()
+        {
+            return state == GameState.GameEnded;
+        }
+
+        //Same as clone, but also instantiates the variable (much slower)
+        public static Game CloneNew(Game source)
+        {
+            Game game = new Game();
+            Clone(source, game);
+            return game;
+        }
+
+        //Clone all variables into another var, used mostly by the AI when building a prediction tree
+        public static void Clone(Game source, Game dest)
+        {
+            dest.game_uid = source.game_uid;
+            dest.settings = source.settings;
+
+            dest.first_player = source.first_player;
+            dest.current_player = source.current_player;
+            dest.turn_count = source.turn_count;
+            dest.turn_timer = source.turn_timer;
+            dest.state = source.state;
+            dest.phase = source.phase;
+
+            if (dest.players == null)
+            {
+                dest.players = new Player[source.players.Length];
+                for(int i=0; i< source.players.Length; i++)
+                    dest.players[i] = new Player(i);
+            }
+
+            for (int i = 0; i < source.players.Length; i++)
+                Player.Clone(source.players[i], dest.players[i]);
+
+            dest.selector = source.selector;
+            dest.selector_player_id = source.selector_player_id;
+            dest.selector_caster_uid = source.selector_caster_uid;
+            dest.selector_ability_id = source.selector_ability_id;
+
+            dest.last_destroyed = source.last_destroyed;
+            dest.last_played = source.last_played;
+            dest.last_target = source.last_target;
+            dest.last_summoned = source.last_summoned;
+            dest.ability_triggerer = source.ability_triggerer;
+            dest.rolled_value = source.rolled_value;
+            dest.selected_value = source.selected_value;
+
+			dest.last_attacked = source.last_attacked;
+			dest.last_attacker = source.last_attacker;
+
+			CloneHash(source.ability_played, dest.ability_played);
+            CloneHash(source.cards_attacked, dest.cards_attacked);
+        }
+
+        public static void CloneHash(HashSet<string> source, HashSet<string> dest)
+        {
+            dest.Clear();
+            foreach (string str in source)
+                dest.Add(str);
+        }
+    }
+
+    [System.Serializable]
+    public enum GameState
+    {
+        Connecting = 0, //Players are not connected
+        Play = 20,      //Game is being played
+        GameEnded = 99,
+    }
+
+    [System.Serializable]
+    public enum GamePhase
+    {
+        None = 0,
+		Mulligan = 5,
+		StartTurn = 10, //Start of turn resolution
+        Main1 = 20, //Main play phase
+        Combat = 25,
+        Main2 = 26,
+		EndTurn = 30,   //End of turn resolutions
+    }
+
+    [System.Serializable]
+    public enum SelectorType
+    {
+        None = 0,
+        SelectTarget = 10,
+        SelectorCard = 20,
+        SelectorChoice = 30,
+        SelectorCost = 40,
+    }
+}

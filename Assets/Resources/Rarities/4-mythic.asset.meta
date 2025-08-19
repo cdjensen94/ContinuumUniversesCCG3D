@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: e67a047d2dee80b4aa92ac39d806b4c4
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 253269
+  packageName: TCG Engine - Online Card Game
+  packageVersion: 
+  assetPath: Assets/Resources/Rarities/4-mythic.asset
+  uploadId: 0

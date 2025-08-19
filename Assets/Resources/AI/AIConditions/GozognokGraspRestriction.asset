@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3b56ef3d272a9f40816b1396b223f98, type: 3}
+  m_Name: GozognokGraspRestriction
+  m_EditorClassIdentifier: 
+  id: gozognokgraspRestriction
+  card: {fileID: 11400000, guid: 41686f1fee8680a4da200a94745dbc6f, type: 2}
+  description: 
+  restrictIfAIIsAlone: 0
+  restrictIfOpponentHasNoCards: 1
+  restrictIfSpecificCardOnBoard: 0
+  specificCard: {fileID: 0}

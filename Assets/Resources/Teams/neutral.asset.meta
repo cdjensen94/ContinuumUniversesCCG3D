@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 91c394f3a56745b48ae48eb3f37daff3
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 253269
+  packageName: TCG Engine - Online Card Game
+  packageVersion: 
+  assetPath: Assets/Resources/Teams/neutral.asset
+  uploadId: 0

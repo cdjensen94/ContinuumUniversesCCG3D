@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd97c6478917bb54fa642268b1e9cc18, type: 3}
+  m_Name: is_from_lethurea
+  m_EditorClassIdentifier: 
+  has_universe: {fileID: 11400000, guid: bee541664d6afdc41bf05c53f49a0919, type: 2}
+  oper: 0

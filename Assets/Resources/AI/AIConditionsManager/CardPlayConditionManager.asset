@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4cbea46f4c8dd1c4aadd3f378161acbb, type: 3}
+  m_Name: CardPlayConditionManager
+  m_EditorClassIdentifier: 
+  id: 
+  conditions:
+  - {fileID: 11400000, guid: 4b38277dac8170747b273331f4226e7d, type: 2}
+  - {fileID: 11400000, guid: 39f0e05b794ee82479a5924327bff911, type: 2}
+  - {fileID: 11400000, guid: 8070b79225facad4a9be48fb483a8534, type: 2}
